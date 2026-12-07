@@ -99,6 +99,9 @@ small,.fine{color:var(--mute);font-size:.86rem}
       var h = '';
       if (d.waiting.length) h += '<p style="margin:0 0 6px">' + d.waiting.length + ' file' + (d.waiting.length > 1 ? 's' : '') + ' received, waiting to be read. Reading starts 5 minutes after your last file.</p>';
       var res = (d.results || []).slice().sort(function(a,b){ return a.id < b.id ? 1 : -1; });
+      var pay = res.filter(function(t){ return t.state === 'pay'; })[0];
+      res = res.filter(function(t){ return t.state !== 'pay'; });
+      if (pay) h += '<div class="result checking"><b>Your free 100 receipts are used.</b> ' + (pay.waiting || 0) + ' more are waiting. To have them read' + (pay.price ? ' (' + esc(pay.price) + ' a quarter, up to 300 receipts)' : '') + ', reply to our email and we will send you the payment link.</div>';
       res.forEach(function(t){
         var back = t.returned || [];
         h += '<div class="result' + (t.state === 'ready' ? '' : ' checking') + '">';
