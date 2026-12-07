@@ -81,7 +81,7 @@ small,.fine{color:var(--mute);font-size:.86rem}
 (function(){
   var API = 'https://drop.samsbench.com';
   var q = new URLSearchParams(location.search);
-  var code = (q.get('c') || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  var code = (q.get('c') || q.get('via') || '').toLowerCase().replace(/[^a-z0-9]/g, '');   // letters use ?via=<code> (pool rules)
   var $ = function(id){ return document.getElementById(id); };
   if (code.length < 8) { $('nolink').style.display = 'block'; $('app').style.display = 'none'; return; }
 
