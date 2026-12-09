@@ -94,6 +94,7 @@ small,.fine{color:var(--mute);font-size:.86rem}
     .then(function(x){
       var r = x[0], d = x[1];
       first = false;
+      if (r.ok && d.lang === 'zh') { location.replace('zh.html' + location.search); return; }   // 12-09: Chinese page for codes with lang zh
       if (!r.ok) { $('status').innerHTML = '<span class="err">' + esc(d.error || 'Something went wrong.') + '</span>'; if (r.status === 404 || r.status === 400) { $('drop').style.display='none'; } return; }
       if (d.business) $('hello').textContent = 'For ' + d.business + ': photograph your invoices and receipts, drop them here, and get back one spreadsheet ready for your VAT return.';
       var h = '';

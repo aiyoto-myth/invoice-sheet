@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>发票整理表</title>
+<meta name="description" content="上传发票和收据的照片或扫描件，拿回一张整理好的表格。">
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--fg:#1d1f21;--mute:#6b6f73;--line:#e2dfd7;--accent:#0f6e5a;--accent-fg:#fff;--warn:#fff3cd;--warn-line:#e7c65b;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151719;--card:#1e2124;--fg:#ececec;--mute:#9aa0a6;--line:#33373b;--accent:#3fb59a;--accent-fg:#0b1512;--warn:#3a3218;--warn-line:#8a7428;--bad:#ff8a80}}
+:root[data-theme="dark"]{--bg:#151719;--card:#1e2124;--fg:#ececec;--mute:#9aa0a6;--line:#33373b;--accent:#3fb59a;--accent-fg:#0b1512;--warn:#3a3218;--warn-line:#8a7428;--bad:#ff8a80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:28px 16px 60px}
+h1{font-size:1.7rem;line-height:1.2;margin:0 0 6px}
+.sub{color:var(--mute);margin:0 0 22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:0 0 16px}
+ol.steps{margin:0;padding-left:1.2em}ol.steps li{margin:4px 0}
+#drop{border:2px dashed var(--line);border-radius:12px;padding:34px 16px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+#drop.over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+#drop b{display:block;font-size:1.15rem;margin-bottom:4px}
+#drop span{color:var(--mute);font-size:.92rem}
+button,.btn{appearance:none;border:0;border-radius:8px;background:var(--accent);color:var(--accent-fg);font:inherit;font-weight:600;padding:9px 16px;cursor:pointer;text-decoration:none;display:inline-block}
+ul.files{list-style:none;margin:12px 0 0;padding:0;font-size:.93rem}
+ul.files li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}
+ul.files li:last-child{border-bottom:0}
+.name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ok{color:var(--accent)}.err{color:var(--bad)}.m{color:var(--mute)}
+.result{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px}
+.checking{background:var(--warn);border-color:var(--warn-line)}
+.back{margin:8px 0 0;padding-left:1.1em;font-size:.93rem}
+small,.fine{color:var(--mute);font-size:.86rem}
+#nolink{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>发票照片传进来，整理好的表格拿回去</h1>
+  <p class="sub" id="hello">把发票和收据拍照或扫描后传到这里，我们读完后给你一张表格：每张票的供应商、发票号、日期、金额和增值税都列好，报增值税时直接用。</p>
+
+  <div class="card" id="nolink">
+    <b>这个页面要用我们发给你的专用链接打开。</b>
+    <p class="m" style="margin:6px 0 0">每家一个单独的链接，别人看不到你的票据。链接找不到了，问把链接发给你的人再要一次。</p>
+  </div>
+
+  <div id="app">
+    <div class="card">
+      <ol class="steps">
+        <li><b>上传</b>发票、收据的照片（JPG、PNG、HEIC）或 PDF 扫描件，一次传很多张也可以。</li>
+        <li><b>我们逐张读</b>。看不清的会列出来并写明原因，重拍后再传一次就行。</li>
+        <li><b>下载表格</b>：通常十几分钟到一小时内，就在这个页面下面。需要人再看一眼的行标成黄色。</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <div id="drop" tabindex="0" role="button" aria-label="选择要上传的文件">
+        <b>把文件拖到这里</b>
+        <span>或点这里选择照片 / PDF（每个不超过 15 MB）</span>
+      </div>
+      <input id="pick" type="file" multiple accept="image/*,.heic,.heif,application/pdf" hidden>
+      <ul class="files" id="sent"></ul>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <b>你的表格</b>
+        <button id="refresh" type="button" style="padding:6px 12px;font-size:.9rem">刷新</button>
+      </div>
+      <div id="status" class="m" style="margin-top:8px">加载中…</div>
+    </div>
+
+    <p class="fine">票据由电脑（AI）读取，我们自己的程序再核一遍金额，对不上的会标出来。这里只出表格，报税前请核对黄色的行。上传的文件 30 天后从我们这边删除。有问题直接问把链接发给你的人。</p>
+  </div>
+</main>
+<script>
+(function(){
+  var API = 'https://drop.samsbench.com';
+  var q = new URLSearchParams(location.search);
+  var code = (q.get('c') || q.get('via') || '').toLowerCase().replace(/[^a-z0-9]/g, '');   // letters use ?via=<code> (pool rules)
+  var $ = function(id){ return document.getElementById(id); };
+  if (code.length < 8) { $('nolink').style.display = 'block'; $('app').style.display = 'none'; return; }
+
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function when(iso){ try { return new Date(iso).toLocaleString('zh-CN'); } catch(e){ return iso; } }
+  var ERR = {400:'链接不完整，请用发给你的完整链接。', 404:'这个链接已失效，请问发给你链接的人。', 413:'文件是空的或超过 15 MB。', 415:'只收照片（JPG、PNG、HEIC）或 PDF。', 429:'今天已经传了 300 个文件，剩下的明天再传。'};
+
+  var first = true, timer = null;
+  function status(){
+    fetch(API + '/status?c=' + code + (first ? '&v=1' : ''), {cache:'no-store'}).then(function(r){ return r.json().then(function(d){ return [r, d]; }); })
+    .then(function(x){
+      var r = x[0], d = x[1];
+      first = false;
+      if (!r.ok) { $('status').innerHTML = '<span class="err">' + esc(ERR[r.status] || '出错了，请稍后再试。') + '</span>'; if (r.status === 404 || r.status === 400) { $('drop').style.display='none'; } return; }
+      if (d.business) $('hello').textContent = d.business + ' 专用：把发票和收据拍照或扫描后传到这里，读完给你一张报增值税用的表格。';
+      var h = '';
+      if (d.waiting.length) h += '<p style="margin:0 0 6px">已收到 ' + d.waiting.length + ' 个文件，等待读取。最后一个文件传完 5 分钟后开始读，每 10 分钟一轮。</p>';
+      var res = (d.results || []).slice().sort(function(a,b){ return a.id < b.id ? 1 : -1; });
+      var pay = res.filter(function(t){ return t.state === 'pay'; })[0];
+      res = res.filter(function(t){ return t.state !== 'pay'; });
+      if (pay) h += '<div class="result checking"><b>免费的 100 张已用完。</b>还有 ' + (pay.waiting || 0) + ' 张在等，付款后接着读，请联系发给你链接的人。</div>';
+      res.forEach(function(t){
+        var back = t.returned || [];
+        h += '<div class="result' + (t.state === 'ready' ? '' : ' checking') + '">';
+        h += '<div><b>' + esc(when(t.at)) + '</b> · ' + '读了 ' + (t.invoices || 0) + ' 张' + (back.length ? ' · 退回 ' + back.length + ' 张' : '') + (t.check ? ' · ' + t.check + ' 行要核对' : '') + '</div>';
+        if (t.state === 'ready') h += '<div style="margin-top:8px"><a class="btn" href="' + API + '/result?c=' + code + '&id=' + encodeURIComponent(t.id) + '">下载表格</a></div>';
+        else h += '<div style="margin-top:6px">正在人工核对，通常当天给你。</div>';
+        if (back.length) h += '<div style="margin-top:8px">这几张请重拍后再传：</div><ul class="back">' + back.map(function(b){ return '<li><b>' + esc(b.name) + '</b>: ' + esc(b.why) + '</li>'; }).join('') + '</ul>';
+        h += '</div>';
+      });
+      if (!h) h = '还没有内容。先在上面传文件。';
+      $('status').innerHTML = h;
+      clearTimeout(timer);
+      if (d.waiting.length || res.some(function(t){ return t.state !== 'ready'; })) timer = setTimeout(status, 60000);
+    }).catch(function(){ $('status').innerHTML = '<span class="err">连不上服务器，请过一分钟再试。</span>'; });
+  }
+
+  var queue = [], busy = false;
+  function add(files){
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i], li = document.createElement('li');
+      li.innerHTML = '<span class="name">' + esc(f.name) + '</span><span class="m">排队中</span>';
+      $('sent').appendChild(li);
+      queue.push([f, li.lastChild]);
+    }
+    next();
+  }
+  function typeOf(f){
+    if (f.type) return f.type;
+    var n = f.name.toLowerCase();
+    if (/\.(heic|heif)$/.test(n)) return 'image/heic';
+    if (/\.pdf$/.test(n)) return 'application/pdf';
+    if (/\.png$/.test(n)) return 'image/png';
+    return 'image/jpeg';
+  }
+  function next(){
+    if (busy) return;
+    var job = queue.shift();
+    if (!job) { status(); return; }
+    busy = true;
+    var f = job[0], out = job[1];
+    if (f.size > 15 * 1024 * 1024) { out.className = 'err'; out.textContent = '超过 15 MB'; busy = false; next(); return; }
+    out.textContent = '上传中…';
+    fetch(API + '/upload?c=' + code, {method:'POST', body:f, headers:{'Content-Type': typeOf(f), 'X-File-Name': encodeURIComponent(f.name)}})
+      .then(function(r){ return r.json().then(function(d){ return [r, d]; }); })
+      .then(function(x){ if (x[0].ok) { out.className = 'ok'; out.textContent = '已收到'; } else { out.className = 'err'; out.textContent = ERR[x[0].status] || '失败'; } })
+      .catch(function(){ out.className = 'err'; out.textContent = '失败，请重传'; })
+      .then(function(){ busy = false; next(); });
+  }
+
+  var drop = $('drop'), pick = $('pick');
+  drop.addEventListener('click', function(){ pick.click(); });
+  drop.addEventListener('keydown', function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick.click(); } });
+  pick.addEventListener('change', function(){ add(pick.files); pick.value = ''; });
+  ['dragenter','dragover'].forEach(function(t){ drop.addEventListener(t, function(e){ e.preventDefault(); drop.classList.add('over'); }); });
+  ['dragleave','drop'].forEach(function(t){ drop.addEventListener(t, function(e){ e.preventDefault(); drop.classList.remove('over'); }); });
+  drop.addEventListener('drop', function(e){ if (e.dataTransfer && e.dataTransfer.files) add(e.dataTransfer.files); });
+  $('refresh').addEventListener('click', status);
+  status();
+})();
+</script>
+</body>
+</html>
